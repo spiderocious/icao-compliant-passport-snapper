@@ -16,23 +16,71 @@ function compositeOnWhite(
   const img = sctx.getImageData(0, 0, W, H)
   const d = img.data
 
-  // Bilinear-ish sample of the (possibly smaller) mask, with a soft threshold.
-  const sampleMask = (x: number, y: number): number => {
-    const mx = Math.min(maskW - 1, Math.max(0, (x / W) * maskW))
-    const my = Math.min(maskH - 1, Math.max(0, (y / H) * maskH))
-    const i = Math.floor(my) * maskW + Math.floor(mx)
-    return mask[i] ?? 0
-  }
-
+  // --- 1. Build a binary person mask at full resolution, then ERODE it a few
+  // pixels inward. Eroding pulls the cut edge INTO the subject, past the dark
+  // rim of fringe pixels that otherwise bleed through as a grey halo. ---
+  const bin = new Uint8Array(W * H)
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
-      const p = sampleMask(x, y)
-      // soft alpha: person prob mapped through a smoothstep for a clean edge
-      let a = (p - 0.45) / 0.2
-      a = Math.max(0, Math.min(1, a))
-      a = a * a * (3 - 2 * a) // smoothstep
+      const mx = Math.min(maskW - 1, Math.max(0, Math.floor((x / W) * maskW)))
+      const my = Math.min(maskH - 1, Math.max(0, Math.floor((y / H) * maskH)))
+      bin[y * W + x] = (mask[my * maskW + mx] ?? 0) >= 0.5 ? 1 : 0
+    }
+  }
+
+  // erode by `r` px (chebyshev) — removes the thin fringe ring
+  const erode = (src: Uint8Array, r: number): Uint8Array => {
+    let cur = src
+    for (let pass = 0; pass < r; pass++) {
+      const out = new Uint8Array(W * H)
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const i = y * W + x
+          if (
+            cur[i] &&
+            cur[i - 1] &&
+            cur[i + 1] &&
+            cur[i - W] &&
+            cur[i + W]
+          ) {
+            out[i] = 1
+          }
+        }
+      }
+      cur = out
+    }
+    return cur
+  }
+  const eroded = erode(bin, 3)
+
+  // --- 2. Build a soft alpha from a small blur of the eroded mask so the final
+  // edge is clean but not jagged. ---
+  const alpha = new Float32Array(W * H)
+  const br = 1 // blur radius
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let sum = 0
+      let n = 0
+      for (let dy = -br; dy <= br; dy++) {
+        for (let dx = -br; dx <= br; dx++) {
+          const yy = y + dy
+          const xx = x + dx
+          if (yy >= 0 && yy < H && xx >= 0 && xx < W) {
+            sum += eroded[yy * W + xx]
+            n++
+          }
+        }
+      }
+      alpha[y * W + x] = n ? sum / n : 0
+    }
+  }
+
+  // --- 3. Composite over white. Where alpha is partial (the 1px soft edge),
+  // pull the color toward white so no dark rim survives. ---
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const a = alpha[y * W + x]
       const i = (y * W + x) * 4
-      // blend toward white where alpha < 1
       d[i] = Math.round(d[i] * a + 255 * (1 - a))
       d[i + 1] = Math.round(d[i + 1] * a + 255 * (1 - a))
       d[i + 2] = Math.round(d[i + 2] * a + 255 * (1 - a))

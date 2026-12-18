@@ -42,12 +42,24 @@ export async function reviewWithClaude(dataUrl: string): Promise<ReviewVerdict> 
         'AI review is not configured. Add an ANTHROPIC_API_KEY to enable it (see README).'
       continue
     }
-    if (!res.ok) {
-      const txt = await res.text().catch(() => '')
-      throw new Error(txt || `Review failed (${res.status}).`)
+    // Read the body as text first, then parse — so a non-JSON/empty body gives
+    // a clear message instead of "Unexpected end of JSON input".
+    const bodyText = await res.text().catch(() => '')
+    let json: Partial<ReviewVerdict> & { error?: string } = {}
+    if (bodyText) {
+      try {
+        json = JSON.parse(bodyText)
+      } catch {
+        throw new Error(
+          res.ok ? 'The review returned an unreadable response.' : bodyText,
+        )
+      }
     }
 
-    const json = (await res.json()) as ReviewVerdict
+    if (!res.ok) {
+      throw new Error(json.error || `Review failed (${res.status}).`)
+    }
+
     return {
       pass: !!json.pass,
       issues: Array.isArray(json.issues) ? json.issues : [],
