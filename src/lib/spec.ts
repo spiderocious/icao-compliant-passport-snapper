@@ -51,19 +51,25 @@ export const EYELINE_FRAC = {
 /** How far the face midpoint may sit from horizontal centre (fraction of width). */
 export const CENTER_TOL_X = 0.06;
 
-/** Max allowed head roll (tilt), degrees. */
-export const MAX_ROLL_DEG = 6;
+/** Max allowed head roll (tilt), degrees. NIS flags small tilts, so keep tight. */
+export const MAX_ROLL_DEG = 4;
 
-/** Max allowed yaw/pitch (turn/nod), degrees, approximated from landmarks. */
-export const MAX_YAW_DEG = 9;
-export const MAX_PITCH_DEG = 10;
+/** Max allowed yaw/pitch (turn/nod), degrees, approximated from landmarks.
+ * Pitch kept tight because looking slightly DOWN reads as "eyes not open /
+ * not looking at camera" to the NIS checker. */
+export const MAX_YAW_DEG = 7;
+export const MAX_PITCH_DEG = 6;
+
+/** Iris vertical position (0 top lid .. 1 bottom lid). ~0.5 = straight ahead.
+ * Above this, the eyes are looking down even if the head is level. */
+export const MAX_GAZE_DOWN = 0.62;
 
 /** Eyes-open: minimum eye-aspect-ratio and max allowed "blink" blendshape.
- * EAR ~0.15 is a relaxed-but-open eye; genuine squints/blinks fall well below
- * 0.12 and are also caught by the blink blendshape. */
+ * NIS is strict about eyes — a relaxed/half-closed eye gets rejected. We want
+ * eyes CLEARLY open (EAR ~0.21+) and a low blink score. */
 export const EYE_OPEN = {
-  minEAR: 0.15,
-  maxBlinkScore: 0.5,
+  minEAR: 0.21,
+  maxBlinkScore: 0.28,
 } as const;
 
 /** Neutral expression: max allowed smile / mouth-open blendshape scores. */

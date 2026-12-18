@@ -19,6 +19,9 @@ export const IDX = {
   noseTip: 1,
   leftCheek: 234,
   rightCheek: 454,
+  // Iris centres (478-landmark model). Used to detect downcast gaze.
+  leftIris: 468,
+  rightIris: 473,
 } as const
 
 export function getBlendshape(
@@ -103,6 +106,24 @@ export interface FaceGeom {
   pitch: number | null
   leftEAR: number
   rightEAR: number
+  /** Iris vertical position within the eye opening, 0 (top lid) .. 1 (bottom
+   * lid). ~0.5 = looking straight; high values = looking down. */
+  gazeDown: number
+}
+
+/** Where the iris sits vertically between upper and lower lid for one eye. */
+function irisVertical(
+  lms: NormLandmark[],
+  eye: { top: number; bottom: number },
+  irisIdx: number,
+): number {
+  const top = lms[eye.top]?.y
+  const bottom = lms[eye.bottom]?.y
+  const iris = lms[irisIdx]?.y
+  if (top == null || bottom == null || iris == null) return 0.5
+  const span = bottom - top
+  if (Math.abs(span) < 1e-5) return 0.5
+  return (iris - top) / span
 }
 
 export function computeGeom(res: FaceLandmarkerResult): FaceGeom | null {
@@ -139,5 +160,9 @@ export function computeGeom(res: FaceLandmarkerResult): FaceGeom | null {
     pitch: yp?.pitch ?? null,
     leftEAR: eyeAspectRatio(lms, IDX.leftEye),
     rightEAR: eyeAspectRatio(lms, IDX.rightEye),
+    gazeDown:
+      (irisVertical(lms, IDX.leftEye, IDX.leftIris) +
+        irisVertical(lms, IDX.rightEye, IDX.rightIris)) /
+      2,
   }
 }

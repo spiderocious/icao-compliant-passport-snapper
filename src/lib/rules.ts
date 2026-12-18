@@ -3,6 +3,7 @@ import {
   MAX_ROLL_DEG,
   MAX_YAW_DEG,
   MAX_PITCH_DEG,
+  MAX_GAZE_DOWN,
   EYE_OPEN,
   EXPRESSION,
   MIN_SHARPNESS,
@@ -102,11 +103,14 @@ export function evaluate(
     hint: rollOk ? '' : 'Level your head — tilt it slightly to straighten up.',
   })
 
-  // --- looking straight (yaw/pitch) ---
+  // --- looking straight (yaw/pitch + eye gaze) ---
   const yaw = geom.yaw ?? 0
   const pitch = geom.pitch ?? 0
+  const gazeDownOk = geom.gazeDown <= MAX_GAZE_DOWN
   const straightOk =
-    Math.abs(yaw) <= MAX_YAW_DEG && Math.abs(pitch) <= MAX_PITCH_DEG
+    Math.abs(yaw) <= MAX_YAW_DEG &&
+    Math.abs(pitch) <= MAX_PITCH_DEG &&
+    gazeDownOk
   checks.push({
     id: 'lookingStraight',
     label: 'Looking at the camera',
@@ -114,12 +118,15 @@ export function evaluate(
     score: Math.min(
       bandScore(Math.abs(yaw), 0, MAX_YAW_DEG, 12),
       bandScore(Math.abs(pitch), 0, MAX_PITCH_DEG, 12),
+      bandScore(geom.gazeDown, 0, MAX_GAZE_DOWN, 0.25),
     ),
     hint: straightOk
       ? ''
-      : Math.abs(yaw) > MAX_YAW_DEG
-        ? 'Face the camera directly — turn your head to center.'
-        : 'Keep your chin level — don’t look up or down.',
+      : !gazeDownOk
+        ? 'Look straight at the camera — your eyes are looking down.'
+        : Math.abs(yaw) > MAX_YAW_DEG
+          ? 'Face the camera directly — turn your head to center.'
+          : 'Keep your chin level — don’t look up or down.',
   })
 
   // --- eyes open (EAR + blink blendshape) ---
